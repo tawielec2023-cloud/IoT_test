@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ฟาร์ม IoT 4 ช่อง</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f6b3a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#e9eee3; --surface:#f7f9f3; --ink:#1f2a21; --muted:#5d6b5f; --line:#d3dccb;
+    --leaf:#2f6b3a; --leaf-ink:#fff; --heat:#d9482b; --water:#2c6fa8; --warn:#b45309; --bad:#b3261e;
+    --track:#b8c3b1;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#141a15; --surface:#1d261f; --ink:#e8efe6; --muted:#9aa99c; --line:#2f3b31;
+      --leaf:#5fb36f; --leaf-ink:#0f1a11; --heat:#ff7a5c; --water:#6bb0e8; --warn:#e8a04a; --bad:#ff8a80;
+      --track:#3a473c; color-scheme: dark;
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"IBM Plex Sans Thai",system-ui,-apple-system,"Segoe UI",sans-serif;
+    line-height:1.5;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  main{max-width:760px;margin:0 auto;padding:16px}
+  button{font:inherit;color:inherit;cursor:pointer}
+  :focus-visible{outline:3px solid var(--water);outline-offset:2px}
+
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 16px}
+  h1{font-size:1.35rem;margin:0;font-weight:700}
+  .status{display:flex;align-items:center;gap:8px;font-size:.9rem;color:var(--muted)}
+  .dot{width:11px;height:11px;border-radius:50%;background:var(--track)}
+  .dot.on{background:var(--leaf);box-shadow:0 0 0 4px color-mix(in srgb,var(--leaf) 25%,transparent)}
+  .dot.off{background:var(--bad)}
+
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  .card h2{font-size:1rem;margin:0 0 12px;font-weight:600}
+
+  .readings{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .reading{padding:18px 16px}
+  .reading .label{color:var(--muted);font-size:.9rem}
+  .reading .val{font-size:3rem;font-weight:700;line-height:1.1;margin:4px 0;font-variant-numeric:tabular-nums}
+  .reading .unit{font-size:1.4rem;font-weight:500;margin-left:2px}
+  .reading .range{color:var(--muted);font-size:.85rem}
+  .reading.t .val{color:var(--heat)} .reading.h .val{color:var(--water)}
+  .stale{color:var(--warn);font-size:.9rem;margin:-4px 0 12px}
+
+  .range-tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .range-tabs button{border:1px solid var(--line);background:transparent;border-radius:999px;padding:4px 14px;font-size:.9rem}
+  .range-tabs button[aria-pressed="true"]{background:var(--leaf);border-color:var(--leaf);color:var(--leaf-ink);font-weight:600}
+  .chart-wrap{position:relative;height:240px}
+  canvas{width:100%;height:100%;display:block;touch-action:pan-y}
+  .legend{display:flex;gap:16px;font-size:.85rem;color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+  .empty{color:var(--muted);text-align:center;padding:60px 0}
+
+  .relays{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .relay{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+  .relay.on{border-color:var(--leaf);background:color-mix(in srgb,var(--leaf) 12%,var(--surface))}
+  .relay .top{display:flex;justify-content:space-between;align-items:flex-start;gap:6px}
+  .relay .name{font-weight:600;font-size:1.05rem;word-break:break-word}
+  .relay .edit{border:0;background:none;color:var(--muted);font-size:.8rem;padding:2px 4px;text-decoration:underline}
+  .relay .state{font-size:.85rem;color:var(--muted)}
+  .relay.on .state{color:var(--leaf);font-weight:600}
+  .relay .state.wait{color:var(--warn)}
+  .switch{width:100%;min-height:48px;border-radius:999px;border:0;background:var(--track);position:relative;transition:background .15s}
+  .switch::after{content:"";position:absolute;top:5px;left:5px;width:38px;height:38px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+  .relay.on .switch{background:var(--leaf)}
+  .relay.on .switch::after{transform:translateX(calc(var(--w,100px) - 48px))}
+  .switch span{position:absolute;top:50%;transform:translateY(-50%);font-weight:600;font-size:.9rem}
+  .switch .l{right:18px;color:var(--ink)} .switch .r{left:18px;color:var(--leaf-ink);display:none}
+  .relay.on .switch .l{display:none} .relay.on .switch .r{display:block}
+  .hint{font-size:.85rem;color:var(--muted);margin:10px 0 0}
+
+  .login{max-width:360px;margin:12vh auto 0}
+  .login h1{margin-bottom:6px}
+  .login p{color:var(--muted);margin:0 0 16px}
+  .login input{width:100%;font:inherit;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);margin-bottom:10px}
+  .primary{width:100%;padding:12px;border:0;border-radius:10px;background:var(--leaf);color:var(--leaf-ink);font-weight:600}
+  .primary:disabled{opacity:.6}
+  .err{color:var(--bad);min-height:1.4em;margin:6px 0 0;font-size:.95rem}
+  .link{border:0;background:none;color:var(--muted);text-decoration:underline;font-size:.85rem}
+  footer{text-align:center;padding:8px 0 24px}
+  [hidden]{display:none!important}
+  @media (max-width:420px){.reading .val{font-size:2.4rem}}
+</style>
+</head>
+<body>
+<main>
+
+  <!-- หน้ากรอกรหัสผ่าน -->
+  <section id="login" class="login" hidden>
+    <h1>ฟาร์ม IoT 4 ช่อง</h1>
+    <p>กรอกรหัสผ่านเพื่อดูค่าและสั่งงานอุปกรณ์</p>
+    <input id="pw" type="password" inputmode="text" autocomplete="current-password" placeholder="รหัสผ่าน" aria-label="รหัสผ่าน">
+    <button id="loginBtn" class="primary">เข้าสู่ระบบ</button>
+    <p id="loginErr" class="err" role="alert"></p>
+  </section>
+
+  <!-- หน้าหลัก -->
+  <section id="app" hidden>
+    <header>
+      <h1>ฟาร์ม IoT 4 ช่อง</h1>
+      <div class="status"><span id="dot" class="dot"></span><span id="statusText">กำลังเชื่อมต่อ…</span></div>
+    </header>
+
+    <p id="stale" class="stale" hidden></p>
+
+    <div class="readings">
+      <div class="card reading t">
+        <div class="label">อุณหภูมิ</div>
+        <div><span class="val" id="tVal">--</span><span class="unit" style="color:var(--heat)">°C</span></div>
+        <div class="range" id="tRange">&nbsp;</div>
+      </div>
+      <div class="card reading h">
+        <div class="label">ความชื้น</div>
+        <div><span class="val" id="hVal">--</span><span class="unit" style="color:var(--water)">%</span></div>
+        <div class="range" id="hRange">&nbsp;</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>กราฟย้อนหลัง</h2>
+      <div class="range-tabs" id="tabs">
+        <button data-h="6">6 ชม.</button>
+        <button data-h="24" aria-pressed="true">24 ชม.</button>
+        <button data-h="72">3 วัน</button>
+        <button data-h="168">7 วัน</button>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart" role="img" aria-label="กราฟอุณหภูมิและความชื้นย้อนหลัง"></canvas>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--heat)"></i>อุณหภูมิ (°C)</span>
+        <span><i style="background:var(--water)"></i>ความชื้น (%)</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>สั่งเปิด/ปิดอุปกรณ์</h2>
+      <div class="relays" id="relays"></div>
+      <p class="hint">บอร์ดรับคำสั่งทุก 10 วินาที อุปกรณ์จะเปลี่ยนสถานะหลังจากนั้นไม่นาน</p>
+    </div>
+
+    <footer><button id="logout" class="link">ออกจากระบบ</button></footer>
+  </section>
+</main>
+
+<script>
+/* ===== ตั้งค่า: วาง URL ของ Web App จาก Apps Script (ลงท้ายด้วย /exec) ===== */
+const API_URL = "https://script.google.com/macros/s/AKfycbzt26y7cRMUDHvWugZpwIs4YkPK4cLtT50eMf8EKn5_8B9xCKNZPBCO1l9zNKB_DrrDCw/exec";
+/* ========================================================================== */
+
+const REFRESH_MS   = 10000;   // ดึงข้อมูลใหม่ทุก 10 วินาที
+const ONLINE_MS    = 60000;   // บอร์ดถือว่าออนไลน์ถ้าติดต่อมาภายใน 60 วินาที
+const STALE_MS     = 15 * 60000; // ค่าเซนเซอร์เก่ากว่า 15 นาที = แจ้งเตือน
+const PENDING_MS   = 25000;   // รอให้บอร์ดทำตามคำสั่งไม่เกิน 25 วินาที
+
+const $ = id => document.getElementById(id);
+let pw = "";
+let hours = 24;
+let data = null;
+let timer = null;
+let busy = false;
+const pending = {}; // { ch: {state, until} } แสดงผลทันทีระหว่างรอบอร์ด
+
+try { pw = localStorage.getItem("farm_pw") || ""; } catch(e) {}
+
+/* ---------- เรียก API ---------- */
+async function api(params){
+  const u = new URL(API_URL);
+  Object.entries(params).forEach(([k,v]) => u.searchParams.set(k, v));
+  const r = await fetch(u.toString());
+  return r.json();
+}
+
+/* ---------- เข้าสู่ระบบ ---------- */
+function showLogin(msg){
+  clearInterval(timer);
+  $("app").hidden = true; $("login").hidden = false;
+  $("loginErr").textContent = msg || "";
+  $("pw").focus();
+}
+function showApp(){ $("login").hidden = true; $("app").hidden = false; }
+
+async function doLogin(){
+  const v = $("pw").value.trim();
+  if (!v) { $("loginErr").textContent = "กรุณากรอกรหัสผ่าน"; return; }
+  $("loginBtn").disabled = true; $("loginErr").textContent = "";
+  pw = v;
+  try {
+    const d = await api({action:"get", pw, hours});
+    if (d.error === "auth") { $("loginErr").textContent = "รหัสผ่านไม่ถูกต้อง"; }
+    else if (d.error) { $("loginErr").textContent = "เกิดข้อผิดพลาด: " + d.error; }
+    else {
+      try { localStorage.setItem("farm_pw", pw); } catch(e) {}
+      $("pw").value = "";
+      start(d);
+    }
+  } catch(e) {
+    $("loginErr").textContent = "เชื่อมต่อไม่ได้ ตรวจสอบอินเทอร์เน็ต และ URL ของ Apps Script";
+  }
+  $("loginBtn").disabled = false;
+}
+$("loginBtn").onclick = doLogin;
+$("pw").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
+$("logout").onclick = () => {
+  try { localStorage.removeItem("farm_pw"); } catch(e) {}
+  pw = ""; data = null; showLogin();
+};
+
+/* ---------- วงจรดึงข้อมูล ---------- */
+function start(first){
+  showApp();
+  if (first) { data = first; render(); }
+  clearInterval(timer);
+  timer = setInterval(refresh, REFRESH_MS);
+  if (!first) refresh();
+}
+
+async function refresh(){
+  if (busy || document.hidden) return;
+  busy = true;
+  try {
+    const d = await api({action:"get", pw, hours});
+    if (d.error === "auth") { showLogin("รหัสผ่านเปลี่ยนแล้ว กรุณาเข้าสู่ระบบใหม่"); return; }
+    if (d.error) throw new Error(d.error);
+    data = d; render();
+  } catch(e) {
+    $("dot").className = "dot off";
+    $("statusText").textContent = "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้";
+  } finally { busy = false; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && pw) refresh(); });
+
+/* ---------- แสดงผล ---------- */
+function ago(ms){
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return s + " วินาที";
+  const m = Math.round(s / 60);
+  if (m < 60) return m + " นาที";
+  const h = Math.floor(m / 60), mm = m % 60;
+  return h < 24 ? h + " ชม." + (mm ? " " + mm + " นาที" : "") : Math.floor(h / 24) + " วัน";
+}
+
+function render(){
+  if (!data) return;
+  const now = data.now || Date.now();
+
+  // สถานะบอร์ด
+  const online = data.seen && (now - data.seen) < ONLINE_MS;
+  $("dot").className = "dot " + (online ? "on" : "off");
+  $("statusText").textContent = online ? "บอร์ดออนไลน์" :
+    (data.seen ? "บอร์ดออฟไลน์ (เห็นล่าสุด " + ago(now - data.seen) + "ที่แล้ว)" : "บอร์ดออฟไลน์");
+
+  // ค่าล่าสุด
+  const L = data.latest;
+  $("tVal").textContent = L ? L.t.toFixed(1) : "--";
+  $("hVal").textContent = L ? L.h.toFixed(1) : "--";
+  const st = data.stats, label = tabLabel();
+  $("tRange").textContent = st ? `${label}: ${st.tMin.toFixed(1)} – ${st.tMax.toFixed(1)} °C` : "\u00a0";
+  $("hRange").textContent = st ? `${label}: ${st.hMin.toFixed(1)} – ${st.hMax.toFixed(1)} %` : "\u00a0";
+
+  const stale = $("stale");
+  if (L && now - L.ts > STALE_MS) {
+    stale.hidden = false;
+    stale.textContent = "ค่าล่าสุดบันทึกเมื่อ " + ago(now - L.ts) + "ที่แล้ว ตรวจสอบเซนเซอร์หรือ Wi-Fi ของบอร์ด";
+  } else if (!L) {
+    stale.hidden = false; stale.textContent = "ยังไม่มีข้อมูลจากเซนเซอร์";
+  } else stale.hidden = true;
+
+  renderRelays();
+  drawChart();
+}
+
+function tabLabel(){
+  return ({6:"6 ชม.", 24:"24 ชม.", 72:"3 วัน", 168:"7 วัน"})[hours] || hours + " ชม.";
+}
+
+/* ---------- รีเลย์ ---------- */
+function renderRelays(){
+  const box = $("relays");
+  const now = Date.now();
+  box.innerHTML = "";
+  data.relay.forEach((r, i) => {
+    const ch = i + 1;
+    let state = r.state, waiting = false;
+    const p = pending[ch];
+    if (p) {
+      if (p.state === r.state || now > p.until) delete pending[ch];
+      else { state = p.state; waiting = true; }
+    }
+    const el = document.createElement("div");
+    el.className = "relay" + (state === "ON" ? " on" : "");
+    const top = document.createElement("div"); top.className = "top";
+    const nm = document.createElement("div"); nm.className = "name"; nm.textContent = r.name;
+    const ed = document.createElement("button"); ed.className = "edit"; ed.textContent = "เปลี่ยนชื่อ";
+    ed.setAttribute("aria-label", "เปลี่ยนชื่อ " + r.name);
+    ed.onclick = () => renameRelay(ch, r.name);
+    top.append(nm, ed);
+
+    const sw = document.createElement("button"); sw.className = "switch";
+    sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-checked", state === "ON");
+    sw.setAttribute("aria-label", r.name);
+    sw.innerHTML = '<span class="l">ปิด</span><span class="r">เปิด</span>';
+    sw.onclick = () => toggle(ch, state === "ON" ? "OFF" : "ON");
+
+    const s = document.createElement("div");
+    s.className = "state" + (waiting ? " wait" : "");
+    s.textContent = waiting ? "รอบอร์ดทำตามคำสั่ง…" : (state === "ON" ? "กำลังเปิด" : "ปิดอยู่");
+
+    el.append(top, sw, s);
+    box.appendChild(el);
+    sw.style.setProperty("--w", sw.offsetWidth + "px");
+  });
+}
+
+async function toggle(ch, state){
+  pending[ch] = { state, until: Date.now() + PENDING_MS };
+  renderRelays();
+  try {
+    const d = await api({action:"set", pw, ch, state});
+    if (d.error) throw new Error(d.error);
+  } catch(e) {
+    delete pending[ch]; renderRelays();
+    alert("ส่งคำสั่งไม่สำเร็จ ลองใหม่อีกครั้ง");
+    return;
+  }
+  refresh();
+}
+
+async function renameRelay(ch, old){
+  const name = prompt("ชื่อใหม่ของช่อง " + ch + " (ไม่เกิน 30 ตัวอักษร)", old);
+  if (name === null) return;
+  const n = name.trim();
+  if (!n || n === old) return;
+  try {
+    const d = await api({action:"rename", pw, ch, name:n});
+    if (d.error) throw new Error(d.error);
+    refresh();
+  } catch(e) { alert("เปลี่ยนชื่อไม่สำเร็จ"); }
+}
+
+/* ---------- กราฟ (วาดเองด้วย canvas ไม่ต้องใช้ไลบรารี) ---------- */
+const cv = $("chart"), ctx = cv.getContext("2d");
+let hover = null, geo = null;
+
+function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+function drawChart(){
+  const pts = (data && data.history) || [];
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.font = '12px "IBM Plex Sans Thai", system-ui, sans-serif';
+
+  if (pts.length < 2) {
+    ctx.fillStyle = css("--muted"); ctx.textAlign = "center";
+    ctx.fillText(pts.length ? "มีข้อมูลเพียง 1 จุด รอข้อมูลเพิ่ม" : "ยังไม่มีข้อมูลในช่วงนี้", W/2, H/2);
+    geo = null; return;
+  }
+
+  const pad = { l: 38, r: 38, t: 10, b: 24 };
+  const w = W - pad.l - pad.r, h = H - pad.t - pad.b;
+  const t0 = pts[0][0], t1 = pts[pts.length-1][0];
+  const span = Math.max(1, t1 - t0);
+  const ext = k => {
+    let lo = Math.min(...pts.map(p => p[k])), hi = Math.max(...pts.map(p => p[k]));
+    if (hi - lo < 2) { lo -= 1; hi += 1; }
+    const m = (hi - lo) * 0.1; return [lo - m, hi + m];
+  };
+  const [tLo, tHi] = ext(1), [hLo, hHi] = ext(2);
+  const X = ts => pad.l + (ts - t0) / span * w;
+  const YT = v => pad.t + (1 - (v - tLo) / (tHi - tLo)) * h;
+  const YH = v => pad.t + (1 - (v - hLo) / (hHi - hLo)) * h;
+
+  // เส้นกริด + แกน
+  ctx.strokeStyle = css("--line"); ctx.lineWidth = 1; ctx.fillStyle = css("--muted");
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + h * i / 4;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + w, y); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillStyle = css("--heat");
+    ctx.fillText((tHi - (tHi - tLo) * i / 4).toFixed(0), pad.l - 6, y + 4);
+    ctx.textAlign = "left"; ctx.fillStyle = css("--water");
+    ctx.fillText((hHi - (hHi - hLo) * i / 4).toFixed(0), pad.l + w + 6, y + 4);
+  }
+  // แกนเวลา
+  ctx.fillStyle = css("--muted"); ctx.textAlign = "center";
+  const fmt = ts => {
+    const d = new Date(ts), hh = String(d.getHours()).padStart(2,"0"), mm = String(d.getMinutes()).padStart(2,"0");
+    return hours > 24 ? d.getDate() + "/" + (d.getMonth()+1) + " " + hh + ":" + mm : hh + ":" + mm;
+  };
+  const ticks = W < 420 ? 3 : 5;
+  for (let i = 0; i < ticks; i++) {
+    const f = i / (ticks - 1), x = pad.l + w * f;
+    ctx.textAlign = i === 0 ? "left" : i === ticks - 1 ? "right" : "center";
+    ctx.fillText(fmt(t0 + span * f), x, H - 6);
+  }
+
+  const line = (k, Y, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.beginPath();
+    pts.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[k])) : ctx.moveTo(X(p[0]), Y(p[k])));
+    ctx.stroke();
+  };
+  line(2, YH, css("--water"));
+  line(1, YT, css("--heat"));
+
+  geo = { pts, X, YT, YH, pad, w, h, W, H, fmt };
+
+  if (hover !== null) {
+    const p = pts[hover], x = X(p[0]);
+    ctx.strokeStyle = css("--muted"); ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + h); ctx.stroke(); ctx.setLineDash([]);
+    [[YT(p[1]), css("--heat")], [YH(p[2]), css("--water")]].forEach(([y, c]) => {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill();
+    });
+    const txt = fmt(p[0]) + "  " + p[1].toFixed(1) + "°C  " + p[2].toFixed(1) + "%";
+    const tw = ctx.measureText(txt).width + 16;
+    let bx = Math.min(Math.max(x - tw/2, 2), W - tw - 2);
+    ctx.fillStyle = css("--ink"); ctx.fillRect(bx, pad.t, tw, 22);
+    ctx.fillStyle = css("--surface"); ctx.textAlign = "left"; ctx.fillText(txt, bx + 8, pad.t + 15);
+  }
+}
+
+function pointer(e){
+  if (!geo) return;
+  const rect = cv.getBoundingClientRect();
+  const cx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+  let best = 0, d = Infinity;
+  geo.pts.forEach((p, i) => { const dd = Math.abs(geo.X(p[0]) - cx); if (dd < d) { d = dd; best = i; } });
+  hover = best; drawChart();
+}
+cv.addEventListener("mousemove", pointer);
+cv.addEventListener("touchstart", pointer, {passive:true});
+cv.addEventListener("touchmove", pointer, {passive:true});
+cv.addEventListener("mouseleave", () => { hover = null; drawChart(); });
+cv.addEventListener("touchend", () => { hover = null; drawChart(); });
+window.addEventListener("resize", () => { if (data) { drawChart(); renderRelays(); } });
+
+/* ---------- เลือกช่วงเวลา ---------- */
+$("tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  hours = Number(b.dataset.h);
+  [...$("tabs").children].forEach(x => x.setAttribute("aria-pressed", x === b));
+  hover = null; refresh();
+});
+
+/* ---------- เริ่มทำงาน ---------- */
+(async function init(){
+  if (!pw) return showLogin();
+  try {
+    const d = await api({action:"get", pw, hours});
+    if (d.error === "auth") return showLogin("กรุณาเข้าสู่ระบบใหม่");
+    if (d.error) return showLogin("เกิดข้อผิดพลาด: " + d.error);
+    start(d);
+  } catch(e) { showLogin("เชื่อมต่อไม่ได้ ตรวจสอบอินเทอร์เน็ต และ URL ของ Apps Script"); }
+})();
+</script>
+</body>
+</html>
